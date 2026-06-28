@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Provenance Guard</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f5f5f7;
+      color: #1d1d1f;
+      min-height: 100vh;
+    }
+
+    /* ── Layout ── */
+    .shell { display: flex; flex-direction: column; min-height: 100vh; }
+
+    header {
+      background: #1d1d1f;
+      color: #fff;
+      padding: 18px 32px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header h1 { font-size: 1.15rem; font-weight: 600; letter-spacing: -.3px; }
+    header span { font-size: 1.35rem; }
+
+    nav {
+      display: flex;
+      gap: 4px;
+      padding: 12px 32px;
+      background: #fff;
+      border-bottom: 1px solid #e0e0e5;
+    }
+    nav button {
+      padding: 7px 18px;
+      border: none;
+      border-radius: 20px;
+      background: transparent;
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+      color: #555;
+      transition: background 0.15s, color 0.15s;
+    }
+    nav button.active {
+      background: #1d1d1f;
+      color: #fff;
+    }
+    nav button:hover:not(.active) { background: #f0f0f5; }
+
+    main { flex: 1; padding: 32px; max-width: 820px; margin: 0 auto; width: 100%; }
+
+    /* ── Cards ── */
+    .card {
+      background: #fff;
+      border-radius: 14px;
+      padding: 28px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.07);
+      margin-bottom: 20px;
+    }
+    .card h2 { font-size: 1rem; font-weight: 600; margin-bottom: 18px; color: #1d1d1f; }
+
+    /* ── Form elements ── */
+    label { display: block; font-size: 0.82rem; font-weight: 600; color: #555; margin-bottom: 6px; }
+    input[type="text"], textarea {
+      width: 100%;
+      padding: 11px 14px;
+      border: 1px solid #d2d2d7;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-family: inherit;
+      resize: vertical;
+      transition: border-color 0.15s;
+      background: #fafafa;
+    }
+    input[type="text"]:focus, textarea:focus {
+      outline: none;
+      border-color: #0071e3;
+      background: #fff;
+    }
+    .field { margin-bottom: 16px; }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 10px 22px;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: #0071e3; color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #0077ed; }
+    .btn-secondary { background: #f0f0f5; color: #1d1d1f; }
+    .btn-secondary:hover:not(:disabled) { background: #e5e5ea; }
+    .btn-danger { background: #ff3b30; color: #fff; }
+
+    /* ── Result panel ── */
+    .result { margin-top: 24px; }
+
+    .label-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      margin-bottom: 16px;
+      width: 100%;
+    }
+    .label-ai    { background: #fff0ed; color: #c0392b; border: 1px solid #ffcdc9; }
+    .label-human { background: #edfbf0; color: #217a3c; border: 1px solid #b8f0c8; }
+    .label-uncertain { background: #fff8e1; color: #8a6d00; border: 1px solid #ffe082; }
+
+    /* ── Confidence bar ── */
+    .conf-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .conf-bar-wrap { flex: 1; height: 10px; background: #e5e5ea; border-radius: 99px; overflow: hidden; }
+    .conf-bar { height: 100%; border-radius: 99px; transition: width 0.5s ease; }
+    .conf-pct { font-size: 0.85rem; font-weight: 700; min-width: 38px; text-align: right; }
+
+    /* ── Signals grid ── */
+    .signals-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+    .signal-card {
+      background: #f5f5f7;
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .signal-card .sig-label { font-size: 0.75rem; font-weight: 600; color: #888; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .5px; }
+    .signal-card .sig-value { font-size: 1.3rem; font-weight: 700; }
+    .signal-card .sig-note { font-size: 0.75rem; color: #888; margin-top: 3px; }
+
+    /* ── Metadata pill row ── */
+    .meta-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .pill {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 99px;
+      background: #f0f0f5;
+      color: #555;
+    }
+    .pill.warning { background: #fff3cd; color: #856404; }
+
+    /* ── Log entries ── */
+    .log-entry {
+      border: 1px solid #e0e0e5;
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 12px;
+      font-size: 0.85rem;
+    }
+    .log-entry-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px; }
+    .log-entry-id { font-family: monospace; font-size: 0.78rem; color: #888; }
+    .status-pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 99px;
+      text-transform: uppercase;
+      letter-spacing: .4px;
+    }
+    .status-classified   { background: #e8f4e8; color: #2e7d32; }
+    .status-under_review { background: #fff3e0; color: #e65100; }
+
+    .log-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+    .log-chip { font-size: 0.75rem; background: #f5f5f7; border-radius: 6px; padding: 2px 8px; color: #444; }
+
+    .appeal-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: #fff8e1;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      color: #7a5800;
+      border-left: 3px solid #ffc107;
+    }
+
+    /* ── Misc ── */
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2px solid rgba(255,255,255,.4);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+      display: inline-block;
+    }
+    .spinner-dark {
+      border-color: rgba(0,0,0,.15);
+      border-top-color: #333;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .error-msg { color: #c0392b; font-size: 0.85rem; margin-top: 10px; padding: 10px 14px; background: #fff0ed; border-radius: 8px; }
+    .success-msg { color: #217a3c; font-size: 0.85rem; margin-top: 10px; padding: 10px 14px; background: #edfbf0; border-radius: 8px; }
+    .empty-state { text-align: center; color: #aaa; padding: 48px 0; font-size: 0.9rem; }
+
+    .reasoning-box {
+      padding: 12px 14px;
+      background: #f5f5f7;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      color: #555;
+      font-style: italic;
+      margin-top: 8px;
+    }
+
+    .content-id-hint {
+      font-size: 0.78rem;
+      color: #888;
+      margin-top: 5px;
+    }
+
+    @media (max-width: 520px) {
+      main { padding: 16px; }
+      .signals-grid { grid-template-columns: 1fr; }
+      nav { padding: 10px 16px; }
+      header { padding: 14px 16px; }
+    }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useCallback } = React;
+
+/* ── helpers ── */
+const API = "";  // same origin
+
+async function apiPost(path, body) {
+  const res = await fetch(API + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+async function apiGet(path) {
+  const res = await fetch(API + path);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+function confColor(c) {
+  if (c >= 0.70) return "#ff3b30";
+  if (c <= 0.35) return "#34c759";
+  return "#ff9500";
+}
+
+function labelClass(variant) {
+  if (variant === "high_confidence_ai") return "label-ai";
+  if (variant === "high_confidence_human") return "label-human";
+  return "label-uncertain";
+}
+
+function labelIcon(variant) {
+  if (variant === "high_confidence_ai") return "⚠️";
+  if (variant === "high_confidence_human") return "✅";
+  return "🔍";
+}
+
+function fmt(n) { return (n * 100).toFixed(1) + "%"; }
+
+function timeAgo(iso) {
+  const diff = (Date.now() - new Date(iso)) / 1000;
+  if (diff < 60) return "just now";
+  if (diff < 3600) return Math.floor(diff / 60) + "m ago";
+  if (diff < 86400) return Math.floor(diff / 3600) + "h ago";
+  return new Date(iso).toLocaleDateString();
+}
+
+/* ── SubmitTab ── */
+function SubmitTab({ onSubmitted }) {
+  const [text, setText] = useState("");
+  const [creatorId, setCreatorId] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setError(""); setResult(null); setLoading(true);
+    try {
+      const data = await apiPost("/submit", { text, creator_id: creatorId });
+      setResult(data);
+      onSubmitted();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const pct = result ? Math.round(result.confidence * 100) : 0;
+
+  return (
+    <>
+      <div className="card">
+        <h2>Submit Content for Analysis</h2>
+        <form onSubmit={handleSubmit}>
+          <div className="field">
+            <label>Creator ID</label>
+            <input
+              type="text"
+              placeholder="e.g. poet-jane"
+              value={creatorId}
+              onChange={e => setCreatorId(e.target.value)}
+              required
+            />
+          </div>
+          <div className="field">
+            <label>Content (poem, story excerpt, blog post…)</label>
+            <textarea
+              rows={7}
+              placeholder="Paste your text here…"
+              value={text}
+              onChange={e => setText(e.target.value)}
+              required
+            />
+          </div>
+          <button className="btn btn-primary" type="submit" disabled={loading}>
+            {loading ? <><span className="spinner" /> Analysing…</> : "🔍 Analyse"}
+          </button>
+        </form>
+        {error && <div className="error-msg">⚠️ {error}</div>}
+      </div>
+
+      {result && (
+        <div className="card result">
+          <h2>Attribution Result</h2>
+
+          <div className={`label-badge ${labelClass(result.label_variant)}`}>
+            <span style={{ fontSize: "1.1rem" }}>{labelIcon(result.label_variant)}</span>
+            <span>{result.label}</span>
+          </div>
+
+          <div className="conf-row">
+            <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "#555", minWidth: 100 }}>Confidence</span>
+            <div className="conf-bar-wrap">
+              <div className="conf-bar" style={{ width: pct + "%", background: confColor(result.confidence) }} />
+            </div>
+            <span className="conf-pct" style={{ color: confColor(result.confidence) }}>{pct}%</span>
+          </div>
+
+          <div className="signals-grid">
+            <div className="signal-card">
+              <div className="sig-label">LLM Signal</div>
+              <div className="sig-value" style={{ color: confColor(result.signals.llm_score) }}>
+                {fmt(result.signals.llm_score)}
+              </div>
+              <div className="sig-note">{result.signals.llm_reasoning}</div>
+            </div>
+            <div className="signal-card">
+              <div className="sig-label">Stylometric Signal</div>
+              <div className="sig-value" style={{ color: confColor(result.signals.stylo_score) }}>
+                {fmt(result.signals.stylo_score)}
+              </div>
+              <div className="sig-note">Sentence variance · TTR · Punctuation</div>
+            </div>
+          </div>
+
+          <div className="meta-row">
+            <span className="pill">ID: {result.content_id.slice(0, 8)}…</span>
+            <span className="pill">Creator: {result.creator_id}</span>
+            <span className="pill">Status: {result.status}</span>
+            {result.low_data_warning && <span className="pill warning">⚠ Short text — reduced confidence</span>}
+          </div>
+
+          <div className="content-id-hint">
+            Full content ID: <code>{result.content_id}</code> — copy this to file an appeal.
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/* ── AppealTab ── */
+function AppealTab() {
+  const [contentId, setContentId] = useState("");
+  const [reasoning, setReasoning] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
+
+  async function handleAppeal(e) {
+    e.preventDefault();
+    setError(""); setResult(null); setLoading(true);
+    try {
+      const data = await apiPost("/appeal", { content_id: contentId, creator_reasoning: reasoning });
+      setResult(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="card">
+      <h2>Contest a Classification</h2>
+      <p style={{ fontSize: "0.85rem", color: "#666", marginBottom: 20 }}>
+        If you believe your content was misclassified, submit an appeal with your reasoning.
+        A human reviewer will reassess your submission.
+      </p>
+      <form onSubmit={handleAppeal}>
+        <div className="field">
+          <label>Content ID</label>
+          <input
+            type="text"
+            placeholder="Paste the content_id from your submission result"
+            value={contentId}
+            onChange={e => setContentId(e.target.value)}
+            required
+          />
+        </div>
+        <div className="field">
+          <label>Your Reasoning</label>
+          <textarea
+            rows={5}
+            placeholder="Explain why you believe the classification is incorrect…"
+            value={reasoning}
+            onChange={e => setReasoning(e.target.value)}
+            required
+          />
+        </div>
+        <button className="btn btn-primary" type="submit" disabled={loading}>
+          {loading ? <><span className="spinner" /> Submitting…</> : "📬 Submit Appeal"}
+        </button>
+      </form>
+      {error && <div className="error-msg">⚠️ {error}</div>}
+      {result && (
+        <div className="success-msg">
+          ✅ Appeal received for <code>{result.content_id}</code>.<br />
+          Your content has been marked <strong>under review</strong>. A moderator will follow up.
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ── LogTab ── */
+function LogTab({ refresh }) {
+  const [entries, setEntries] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const data = await apiGet("/log");
+      setEntries(data.entries || []);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { load(); }, [load, refresh]);
+
+  return (
+    <div className="card">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18 }}>
+        <h2 style={{ margin: 0 }}>Audit Log</h2>
+        <button className="btn btn-secondary" onClick={load} disabled={loading}>
+          {loading ? <><span className="spinner spinner-dark" /> Loading</> : "↻ Refresh"}
+        </button>
+      </div>
+      {error && <div className="error-msg">⚠️ {error}</div>}
+      {!loading && entries.length === 0 && !error && (
+        <div className="empty-state">No entries yet — submit some content to get started.</div>
+      )}
+      {entries.map(entry => (
+        <div className="log-entry" key={entry.content_id + (entry.appeal_timestamp || "")}>
+          <div className="log-entry-header">
+            <div>
+              <span style={{ fontWeight: 600, fontSize: "0.88rem" }}>{entry.creator_id}</span>
+              <span style={{ color: "#aaa", marginLeft: 8, fontSize: "0.78rem" }}>{timeAgo(entry.timestamp)}</span>
+            </div>
+            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <span className={`status-pill status-${entry.status}`}>{entry.status.replace("_", " ")}</span>
+              <span className={`status-pill ${entry.attribution === "likely_ai" ? "status-under_review" : entry.attribution === "likely_human" ? "status-classified" : ""}`}
+                style={entry.attribution === "uncertain" ? { background: "#fff8e1", color: "#8a6d00" } : {}}>
+                {entry.attribution.replace("_", " ")}
+              </span>
+            </div>
+          </div>
+
+          <div style={{ fontSize: "0.83rem", color: "#555", marginBottom: 8, fontStyle: "italic" }}>
+            "{entry.text_snippet?.slice(0, 120)}{entry.text_snippet?.length > 120 ? "…" : ""}"
+          </div>
+
+          <div className="log-row">
+            <span className="log-chip">Confidence: {(entry.confidence * 100).toFixed(1)}%</span>
+            <span className="log-chip">LLM: {(entry.llm_score * 100).toFixed(1)}%</span>
+            <span className="log-chip">Stylo: {(entry.stylo_score * 100).toFixed(1)}%</span>
+            {entry.low_data_warning ? <span className="log-chip" style={{ background: "#fff3cd", color: "#856404" }}>short text</span> : null}
+          </div>
+
+          <div className="log-entry-id">{entry.content_id}</div>
+
+          {entry.appeal_reasoning && (
+            <div className="appeal-box">
+              <strong>Appeal ({timeAgo(entry.appeal_timestamp)}):</strong>
+              <div style={{ marginTop: 4 }}>{entry.appeal_reasoning}</div>
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ── App ── */
+function App() {
+  const [tab, setTab] = useState("submit");
+  const [logRefresh, setLogRefresh] = useState(0);
+
+  const tabs = [
+    { id: "submit", label: "🔍 Analyse" },
+    { id: "appeal", label: "📬 Appeal" },
+    { id: "log",    label: "📋 Audit Log" },
+  ];
+
+  return (
+    <div className="shell">
+      <header>
+        <span>🛡️</span>
+        <h1>Provenance Guard</h1>
+      </header>
+      <nav>
+        {tabs.map(t => (
+          <button
+            key={t.id}
+            className={tab === t.id ? "active" : ""}
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+      <main>
+        {tab === "submit" && <SubmitTab onSubmitted={() => setLogRefresh(r => r + 1)} />}
+        {tab === "appeal" && <AppealTab />}
+        {tab === "log"    && <LogTab refresh={logRefresh} />}
+      </main>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
